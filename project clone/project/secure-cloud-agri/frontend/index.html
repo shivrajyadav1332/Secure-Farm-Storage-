@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Secure Cloud Storage — Login</title>
+  <!-- Optional place to inject a CSRF token from the server -->
+  <meta name="csrf-token" content="{{CSRF_TOKEN}}">
+  <style>
+    :root{--accent:#0b78ff;--bg:#0f1724;--card:#0b1220;--muted:#94a3b8}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,'Helvetica Neue',Arial;background:linear-gradient(180deg,#071029 0%, #071834 100%);color:#e6eef8;display:flex;align-items:center;justify-content:center;height:100vh}
+    .card{width:100%;max-width:420px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:28px;border-radius:12px;box-shadow:0 10px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    h1{margin:0 0 6px;font-size:20px}
+    p.lead{margin:0 0 18px;color:var(--muted);font-size:13px}
+    label{display:block;font-size:13px;margin-bottom:6px;color:#cfe6ff}
+    input[type=email],input[type=password]{width:100%;padding:12px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit;font-size:14px}
+    .row{display:flex;gap:10px}
+    .actions{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+    button.primary{background:var(--accent);border:0;padding:10px 14px;border-radius:8px;color:#fff;font-weight:600;cursor:pointer}
+    button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+    .muted{color:var(--muted);font-size:13px}
+    .error{color:#ffb4b4;background:linear-gradient(180deg, rgba(255,180,180,0.03), rgba(255,180,180,0.01));padding:8px;border-radius:8px;margin-top:10px;border:1px solid rgba(255,180,180,0.06)}
+    .inline{display:inline-flex;align-items:center;gap:8px}
+    .show-pass{background:transparent;border:0;color:var(--muted);cursor:pointer;font-size:13px}
+    @media (max-width:480px){body{padding:20px}}
+  </style>
+</head>
+<body>
+  <main class="card" role="main" aria-labelledby="login-title">
+    <header>
+      <h1 id="login-title">Secure Cloud Storage — Farm Data Login</h1>
+      <p class="lead">Sign in to manage farm data securely. Use your farm account credentials.</p>
+    </header>
+
+    <form id="login-form" novalidate>
+      <div>
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" required placeholder="you@farm.example">
+      </div>
+
+      <div style="margin-top:12px">
+        <label for="password">Password</label>
+        <div class="row" style="align-items:center">
+          <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" style="flex:1">
+          <button type="button" class="show-pass" id="toggle-pass" aria-label="Show password">Show</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="inline">
+          <input id="remember" name="remember" type="checkbox">
+          <label for="remember" class="muted">Remember me</label>
+        </div>
+        <a href="#" class="muted" id="forgot-link">Forgot?</a>
+      </div>
+
+      <div style="margin-top:16px;display:flex;gap:8px;align-items:center">
+        <button type="submit" class="primary" id="submit-btn">Sign in</button>
+        <button type="button" class="secondary" id="demo-btn">Demo</button>
+      </div>
+
+      <div id="feedback" aria-live="polite" style="margin-top:12px"></div>
+
+      <p class="muted" style="margin-top:14px;font-size:13px">By signing in you agree to connect to the farm secure storage service.</p>
+    </form>
+
+    <footer style="margin-top:12px;font-size:12px;color:var(--muted)">
+      <div>New here? <a href="#" style="color:var(--accent)">Create an account</a></div>
+    </footer>
+  </main>
+
+  <script>
+    // --- UI helpers ---
+    const form = document.getElementById('login-form');
+    const emailEl = document.getElementById('email');
+    const passEl = document.getElementById('password');
+    const feedback = document.getElementById('feedback');
+    const togglePass = document.getElementById('toggle-pass');
+    const submitBtn = document.getElementById('submit-btn');
+    const demoBtn = document.getElementById('demo-btn');
+
+    togglePass.addEventListener('click', () => {
+      const shown = passEl.type === 'text';
+      passEl.type = shown ? 'password' : 'text';
+      togglePass.textContent = shown ? 'Show' : 'Hide';
+    });
+
+    demoBtn.addEventListener('click', () => {
+      // Fill demo credentials (remove in production)
+      emailEl.value = 'farmer@example.com';
+      passEl.value = 'DemoPassword123!';
+    });
+
+    function setFeedback(msg, err = false) {
+      feedback.innerHTML = msg ? `<div class="${err ? 'error' : 'muted'}">${msg}</div>` : '';
+    }
+
+    function validate() {
+      const email = emailEl.value.trim();
+      const pass = passEl.value;
+      if (!email) { setFeedback('Enter your email.', true); return false; }
+      if (!/^\S+@\S+\.\S+$/.test(email)) { setFeedback('Enter a valid email address.', true); return false; }
+      if (!pass || pass.length < 8) { setFeedback('Password must be at least 8 characters.', true); return false; }
+      return true;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setFeedback('');
+      if (!validate()) return;
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Signing in...';
+
+      try {
+        // Fetch CSRF token if available in meta tag
+        const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : null;
+
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'include', // important if server uses cookies
+          headers: {
+            'Content-Type': 'application/json',
+            ...(csrfToken ? {'x-csrf-token': csrfToken} : {})
+          },
+          body: JSON.stringify({
+            email: emailEl.value.trim(),
+            password: passEl.value,
+            remember: document.getElementById('remember').checked
+          })
+        });
+
+        if (res.status === 200) {
+          const json = await res.json();
+          // On success the server should set an HttpOnly secure cookie or return a short-lived token
+          setFeedback('Logged in. Redirecting...');
+          // safe redirect path should come from server or be validated
+          window.location.href = json.redirect || '/dashboard';
+        } else if (res.status === 401) {
+          setFeedback('Invalid credentials. Please check and try again.', true);
+        } else if (res.status === 429) {
+          setFeedback('Too many attempts — please wait and try again later.', true);
+        } else {
+          const body = await res.text();
+          setFeedback('Login failed. ' + (body || 'Please contact support.'), true);
+        }
+      } catch (err) {
+        console.error(err);
+        setFeedback('Network error. Check your connection and try again.', true);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign in';
+      }
+    });
+
+    // Accessibility: focus first input on load
+    window.addEventListener('load', () => { emailEl.focus(); });
+  </script>
+
+  <!--
+    SECURITY NOTES (server-side, required):
+    - Always serve over HTTPS.
+    - Authenticate on the server; never trust client-side checks.
+    - Store passwords with a strong hashing algorithm (bcrypt/argon2) + per-user salt.
+    - Use HTTP-only, Secure, SameSite=strict cookies for session tokens OR issue short-lived JWTs with refresh tokens stored securely.
+    - Implement rate limiting, account lockout after repeated failed attempts, and monitoring/alerts.
+    - Protect against CSRF (same-site cookies or CSRF tokens), XSS (output encoding), SQL injection (parameterized queries), and implement strong CSP headers.
+    - Use multi-factor authentication (MFA) for privileged accounts.
+    - Log authentication events, but never log raw passwords.
+  -->
+</body>
+</html>
